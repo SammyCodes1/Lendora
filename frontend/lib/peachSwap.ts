@@ -15,6 +15,10 @@ export const PEACH_DEFAULT_API_BASE = "https://api.peach.ag/arc";
 export const PEACH_DEFAULT_DEADLINE_SECS = 120;
 /** Treat a quote as expired this long before its signed deadline. */
 export const PEACH_EXPIRY_SAFETY_MS = 15_000;
+/** 0.10% of output. Peach takes its own cut from this fee. */
+export const LENDORA_PEACH_FEE_BPS = 10;
+export const LENDORA_FEE_RECEIVER =
+  "0x59eA806D4F33c48C68C400392D8D5754621Ea5dd" as const;
 
 type Hex = `0x${string}`;
 type Address = `0x${string}`;
@@ -28,8 +32,9 @@ export type PeachPreparedSwap = {
   inputAmount: string;
   /** Gross route output before any aggregator custom fee. */
   outputAmount: string;
-  /** Expected net output (custom fee is always 0 for Lendora). */
+  /** Expected net output after Lendora's Peach fee. */
   expectedOutput: string;
+  feeBps: number;
   /** Signed minimum output after slippage. */
   minOut: string;
   executor: Address;
@@ -172,8 +177,13 @@ export function parsePeachSwapResponse(
   const feeBps = data.custom_fee_bps === undefined ? 0 : Number(data.custom_fee_bps);
   const feeAmount =
     data.custom_fee_amount === undefined ? "0" : requireUint(data.custom_fee_amount, "Peach custom fee");
-  if (feeBps !== 0 || feeAmount !== "0") {
-    throw new Error("Peach quote includes an unexpected custom fee");
+  if (feeBps !== LENDORA_PEACH_FEE_BPS || feeAmount === "0") {
+    throw new Error("Peach quote is missing Lendora's swap fee");
+  }
+  const feeReceiver =
+    typeof data.custom_fee_receiver === "string" ? data.custom_fee_receiver : "";
+  if (!feeReceiver || !sameAddress(feeReceiver, LENDORA_FEE_RECEIVER)) {
+    throw new Error("Peach fee receiver is not Lendora Treasury");
   }
 
   const outputAmount = requireUint(data.amount_out, "Peach output amount");
@@ -219,6 +229,7 @@ export function parsePeachSwapResponse(
     outputAmount,
     expectedOutput,
     minOut,
+    feeBps,
     executor: expected.executor as Address,
     recipient: expected.executor as Address,
     slippageBps: expected.slippageBps,
@@ -260,6 +271,9 @@ export function assertPeachPreparedSwap(
     !sameAddress(prepared.recipient, expected.executor)
   ) {
     throw new Error("Peach quote does not match this swap");
+  }
+  if (prepared.feeBps !== LENDORA_PEACH_FEE_BPS) {
+    throw new Error("Peach quote is missing Lendora's swap fee");
   }
   requireUint(prepared.minOut, "Peach minimum output");
   requireUint(prepared.expectedOutput, "Peach expected output");

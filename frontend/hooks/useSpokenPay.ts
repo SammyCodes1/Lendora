@@ -17,7 +17,9 @@ import {
   resultHash,
   useArcLendContractWrite,
 } from "@/hooks/useArcLendContractWrite";
+import { useTreasuryFee } from "@/hooks/useTreasuryFee";
 import { useWithdrawAction } from "@/hooks/useLendingPool";
+import { SPOKEN_CREATE_FEE } from "@/lib/protocolFees";
 import { useLiveMarkets } from "@/hooks/useLiveMarkets";
 
 export const spokenPayAddress = (
@@ -180,6 +182,7 @@ export function useSpokenPayPlans() {
 export function useSpokenPayActions() {
   const { address } = useArcLendAccount();
   const write = useArcLendContractWrite();
+  const payTreasuryFee = useTreasuryFee();
   const withdraw = useWithdrawAction();
   const publicClient = usePublicClient({ chainId: 5042 });
   const liveMarkets = useLiveMarkets();
@@ -199,6 +202,7 @@ export function useSpokenPayActions() {
         throw new Error("Connect a wallet to create a spoken payment.");
       }
       const token = ARC_DEX_TOKENS[input.asset];
+      await payTreasuryFee(token.address, SPOKEN_CREATE_FEE);
       const amount = parseUnits(input.amount, 6);
       const allowance = await publicClient?.readContract({
         address: token.address,
@@ -244,7 +248,7 @@ export function useSpokenPayActions() {
       }
       return hash;
     },
-    [address, publicClient, write],
+    [address, payTreasuryFee, publicClient, write],
   );
 
   const cancelPlan = useCallback(

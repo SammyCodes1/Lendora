@@ -32,6 +32,8 @@ import {
   type ArcLendContractWriteRequest,
 } from "@/hooks/useArcLendContractWrite";
 import { announcePrimaryDomainChanged } from "@/lib/domainEvents";
+import { useTreasuryFee } from "@/hooks/useTreasuryFee";
+import { feeFromBps, NAME_SALE_FEE_BPS } from "@/lib/protocolFees";
 import { showToast } from "@/lib/toast";
 
 // ── Contract config ────────────────────────────────────────────────────────
@@ -1149,6 +1151,7 @@ function DomainMarketplace() {
   const publicClient = usePublicClient({ chainId: 5042 });
   const { address, isConnected } = useArcLendAccount();
   const contractWrite = useArcLendContractWrite();
+  const payTreasuryFee = useTreasuryFee();
   const writeContractAsync = async (request: ArcLendContractWriteRequest) =>
     resultHash(await contractWrite.writeContractAsync(request));
   const [owned, setOwned] = useState<DomainEntry[]>([]);
@@ -1275,8 +1278,10 @@ function DomainMarketplace() {
     const displayName = displayDomainName(listing.name);
     const price = formatUnits(listing.price, 6);
     setPendingToken(tokenKey);
-    setMessage(`Approving ${price} USDC purchase...`);
+    const saleFee = feeFromBps(listing.price, NAME_SALE_FEE_BPS);
+    setMessage(`Paying the 2.5% marketplace fee, then approving ${price} USDC...`);
     try {
+      await payTreasuryFee(USDC_ADDRESS, saleFee);
       const approveHash = await writeContractAsync({
         address: USDC_ADDRESS,
         abi: erc20Abi,

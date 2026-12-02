@@ -124,7 +124,8 @@ export async function fetchPeachSwap(input: {
     by_amount_in: "true",
     slippage_bps: String(slippageBps),
     deadline_secs: String(deadlineSecs),
-    custom_fee_bps: "0",
+    custom_fee_bps: "10",
+    custom_fee_receiver: "0x59eA806D4F33c48C68C400392D8D5754621Ea5dd",
   });
   const receivedBefore = Date.now();
   const body = await peachGet("/router/swap", params);

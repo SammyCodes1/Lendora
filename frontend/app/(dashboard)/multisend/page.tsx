@@ -24,6 +24,8 @@ import {
   useArcLendContractWrite,
   resultHash,
 } from "@/hooks/useArcLendContractWrite";
+import { useTreasuryFee } from "@/hooks/useTreasuryFee";
+import { multiSendFee } from "@/lib/protocolFees";
 import { PageTransition } from "@/components/layout/PageTransition";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { GlassButton } from "@/components/ui/GlassButton";
@@ -151,6 +153,7 @@ function AmountWell({
 export default function MultiSendPage() {
   const { address: walletAddress, isConnected } = useAccount();
   const { writeContractAsync } = useArcLendContractWrite();
+  const payTreasuryFee = useTreasuryFee();
 
   // ── State ────────────────────────────────────────────────────────
   const [rows, setRows] = useState<RecipientRow[]>([newRow()]);
@@ -482,8 +485,12 @@ export default function MultiSendPage() {
         const tokenForSingle = hasUsdc ? USDC_ADDRESS : EURC_ADDRESS;
         const amountsForSingle = hasUsdc ? usdcAmounts : eurcAmounts;
 
-        // ── Step 1: Approve ──────────────────────────────────────
+        const feeToken = hasUsdc ? USDC_ADDRESS : EURC_ADDRESS;
+        const feeBase = hasUsdc ? totalUsdc : totalEurc;
         setStep("approving");
+        await payTreasuryFee(feeToken, multiSendFee(feeBase));
+
+        // ── Step 1: Approve ──────────────────────────────────────
 
         if (isDual) {
           // Dual asset — approve both USDC and EURC
@@ -605,7 +612,7 @@ export default function MultiSendPage() {
       <PageHeader
         icon={<Users className="h-4 w-4" />}
         title="MultiSend"
-        description="Send USDC and EURC to many wallets in a single signed batch."
+        description="Send USDC and EURC to many wallets in one batch. Lendora takes 0.10% of the batch, or 0.05 tokens, whichever is larger."
         stats={[
           { label: "Recipients", value: String(validCount) },
           {

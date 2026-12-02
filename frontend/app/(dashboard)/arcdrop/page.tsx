@@ -22,6 +22,8 @@ import type { Abi } from "viem";
 import { getAddress, isAddress, parseUnits } from "viem";
 import { useAccount } from "wagmi";
 import { useArcLendContractWrite, resultHash } from "@/hooks/useArcLendContractWrite";
+import { useTreasuryFee } from "@/hooks/useTreasuryFee";
+import { LENDROP_FEE } from "@/lib/protocolFees";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { PageTransition } from "@/components/layout/PageTransition";
 import { GlassButton } from "@/components/ui/GlassButton";
@@ -161,6 +163,7 @@ function StatusBadge({ drop }: { drop: SavedDrop }) {
 export default function ArcDropPage() {
   const { address, isConnected } = useAccount();
   const { writeContractAsync } = useArcLendContractWrite();
+  const payTreasuryFee = useTreasuryFee();
 
   // ── Form state ──────────────────────────────────────────────────────────
   const [asset, setAsset] = useState<DropAsset>("USDC");
@@ -282,6 +285,8 @@ export default function ArcDropPage() {
           );
         }
       }
+
+      await payTreasuryFee(ARC_MAINNET_CONTRACTS.USDC as `0x${string}`, LENDROP_FEE);
 
       // Step 1: ERC-20 approve for exactly totalAmount
       await writeContractAsync({
@@ -557,7 +562,7 @@ export default function ArcDropPage() {
         <PageHeader
           icon={<Gift />}
           title="Lendrop"
-          description="Create a claim link for USDC or EURC. Optionally restrict who can claim by wallet address or .lendora name."
+          description="Create a claim link for USDC or EURC. Opening a drop costs 0.50 USDC. You can restrict who claims by wallet or .lendora name."
         />
 
         <div className="grid gap-6 lg:grid-cols-[1fr_360px]">

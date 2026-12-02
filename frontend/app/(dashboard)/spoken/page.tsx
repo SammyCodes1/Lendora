@@ -188,7 +188,7 @@ export default function SpokenPayPage() {
         <PageHeader
           icon={<CalendarClock />}
           title="Spoken pay"
-          description="Authorize a recurring payout to a .lendora name. Runs skip if health factor would fall, and halt if the name moves."
+          description="Authorize a recurring payout to a .lendora name. Creating a plan costs 0.25 of that token. Runs skip if health factor would fall, and halt if the name moves."
           stats={[
             { label: "Active plans", value: String(activeCount), tone: "positive" },
             { label: "Relayer", value: "Run now" },

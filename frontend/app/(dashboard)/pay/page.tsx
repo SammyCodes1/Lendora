@@ -12,7 +12,7 @@ export default function PayRequestPage() {
         <PageHeader
           icon={<HandCoins />}
           title="Request to pay"
-          description="Lock an amount to your .lendora name, share one link, and they confirm once. No address paste."
+          description="Lock an amount to your .lendora name and share one link. The payer also sends a 0.25% fee to Lendora."
         />
         <PayRequestCreate />
       </div>

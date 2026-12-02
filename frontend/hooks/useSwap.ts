@@ -121,8 +121,8 @@ function toPeachRouteQuote(peach: PeachPreparedSwap): SwapRouteQuote {
     minOut: BigInt(peach.minOut),
     router: PEACH_EXECUTION_ROUTER,
     label: "Peach",
-    detail: "Peach aggregator. Signed route via the Peach Execution Router.",
-    feeBps: 0,
+    detail: "Peach aggregator. Lendora takes 0.10% of the output. Peach keeps a share of that fee.",
+    feeBps: peach.feeBps,
     routeLabel: "Peach Aggregator",
     peach,
   };

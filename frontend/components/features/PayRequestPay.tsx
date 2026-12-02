@@ -28,6 +28,8 @@ import {
   useArcLendContractWrite,
 } from "@/hooks/useArcLendContractWrite";
 import { useTokenBalance } from "@/hooks/useTokenBalance";
+import { useTreasuryFee } from "@/hooks/useTreasuryFee";
+import { feeFromBps, PAY_REQUEST_FEE_BPS } from "@/lib/protocolFees";
 import deployments from "@/constants/deployments.json";
 import { ARC_DEX_TOKENS } from "@/lib/arcDex";
 import {
@@ -70,6 +72,7 @@ export function PayRequestPay({
   const { switchChainAsync } = useSwitchChain();
   const publicClient = usePublicClient({ chainId: 5042 });
   const contractWrite = useArcLendContractWrite();
+  const payTreasuryFee = useTreasuryFee();
   const [request, setRequest] = useState<PayRequest | null>(null);
   const [editableAmount, setEditableAmount] = useState("");
   const [amountLocked, setAmountLocked] = useState(true);
@@ -235,7 +238,8 @@ export function PayRequestPay({
   });
   const walletBalance = balance.data?.value ?? 0n;
   const needed = payAmount ? parseUnits(payAmount, 6) : 0n;
-  const insufficient = Boolean(address && payAmount && needed > walletBalance);
+  const payFee = feeFromBps(needed, PAY_REQUEST_FEE_BPS);
+  const insufficient = Boolean(address && payAmount && needed + payFee > walletBalance);
 
   const payeeTitle = request?.recipientDomain
     ? request.recipientDomain
@@ -261,6 +265,7 @@ export function PayRequestPay({
         await switchChainAsync({ chainId: 5042 });
       }
       const submittedAt = performance.now();
+      await payTreasuryFee(token.address, payFee);
       const hash = resultHash(
         await contractWrite.writeContractAsync({
           chainId: 5042,
