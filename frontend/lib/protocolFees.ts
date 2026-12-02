@@ -12,7 +12,7 @@ export const MULTISEND_FEE_BPS = 10;
 export const MULTISEND_MIN_FEE = 50_000n;
 
 /** Flat USDC to open a Lendrop. */
-export const LENDROP_FEE = 500_000n;
+export const LENDROP_FEE = 300_000n;
 
 /** Taken on top of a pay-request settlement, in the same token. */
 export const PAY_REQUEST_FEE_BPS = 25;

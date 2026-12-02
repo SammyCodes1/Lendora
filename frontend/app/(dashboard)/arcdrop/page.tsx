@@ -562,7 +562,7 @@ export default function ArcDropPage() {
         <PageHeader
           icon={<Gift />}
           title="Lendrop"
-          description="Create a claim link for USDC or EURC. Opening a drop costs 0.50 USDC. You can restrict who claims by wallet or .lendora name."
+          description="Create a claim link for USDC or EURC. Opening a drop costs 0.30 USDC. You can restrict who claims by wallet or .lendora name."
         />
 
         <div className="grid gap-6 lg:grid-cols-[1fr_360px]">
