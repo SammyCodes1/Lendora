@@ -48,6 +48,7 @@ const links: LinkItem[] = [
       { href: "/multisend", label: "MultiSend" },
       { href: "/bridge", label: "Bridge" },
       { href: "/domains", label: "Domain Mints" },
+      { href: "/profile", label: "Profile" },
     ],
   },
 ];
