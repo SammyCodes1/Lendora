@@ -60,8 +60,16 @@ export default function PerpsPage() {
         <PageHeader
           icon={<LineChart />}
           title="Perps"
-          description="Live perpetual markets from Extended on Arc. Leverage can liquidate the Extended margin to zero. Lendora does not hold the position or use it as lending collateral."
+          description="Lendora's own vault is a single BTC-USD market: USDC margin, 3x max, and the vault takes the other side. Extended markets below are separate. Neither is lending collateral."
         />
+
+        <GlassCard className="p-4 sm:p-5">
+          <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-white/35">Lendora vault</p>
+          <h2 className="mt-1 text-lg font-semibold text-white">BTC-USD · 3x · USDC</h2>
+          <p className="mt-2 max-w-3xl text-sm leading-6 text-white/55">
+            One isolated contract. Liquidity providers deposit USDC and take the other side of every trade. Traders post USDC margin at 1x to 3x. The open and close fee is 0.05% and goes to an insurance fund. Funding is hourly and crowded longs pay. A position can be liquidated once equity falls below 10% of notional. Leverage can liquidate the margin to zero. This contract is tested and not deployed on Arc yet.
+          </p>
+        </GlassCard>
 
         <GlassCard className="p-4 sm:p-5">
           <label className="flex items-center gap-2 rounded-xl border border-white/10 bg-black/20 px-3 py-2">
