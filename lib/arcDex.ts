@@ -32,9 +32,12 @@ export const ARC_DEX_ROUTERS = {
    * Peer route — does not wrap or replace other DEX routers.
    */
   arclend: "0x5Eb309a76C6E993293CD756d938BBb35F3bFd35f",
-  /** TowerSwapExecutor — separate swap entrypoint (not Xylo/Curve/V3). */
+  /**
+   * Legacy Arc testnet TowerSwapExecutor. Empty on Arc mainnet.
+   * Live swaps use the `to` address returned by Tower `build-tx`.
+   */
   tower: "0x2De8906a641d65d490bC60A4179d961d59742bCb",
-  /** TowerDexAdapter — route target called by Tower.executeSwap. */
+  /** Legacy TowerDexAdapter. Empty on Arc mainnet. */
   towerAdapter: "0xAF076A2DaA8fA1B30e51CEE5C9eed989f9f3BD58",
   curve: "0x2d84d79c852f6842abe0304b70bbaa1506add457",
   xylo: "0x73742278c31a76dBb0D2587d03ef92E6E2141023",

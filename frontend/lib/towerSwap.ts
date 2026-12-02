@@ -287,30 +287,10 @@ export function assertPreparedSwap(
     throw new Error("Tower quote input amount does not match the requested swap");
   }
   if (prepared.swap.chainId !== undefined && prepared.swap.chainId !== TOWER_SWAP_CHAIN_ID) {
-    throw new Error("Tower swap calldata is not for Arc Testnet");
+    throw new Error("Tower swap calldata is not for Arc Mainnet");
   }
-  if (prepared.swap.to.toLowerCase() !== TOWER_SWAP_EXECUTOR.toLowerCase()) {
-    throw new Error("Tower swap target is not the Tower Exchange router");
-  }
-  const decoded = decodeFunctionData({
-    abi: TOWER_ABI,
-    data: prepared.swap.data,
-  });
-  if (decoded.functionName !== "executeSwap") {
-    throw new Error("Tower swap calldata is not executeSwap");
-  }
-  const params = decoded.args[0];
-  if (getAddress(params.tokenIn) !== input.address) {
-    throw new Error("Tower calldata input token does not match the requested swap");
-  }
-  if (getAddress(params.tokenOut) !== output.address) {
-    throw new Error("Tower calldata output token does not match the requested swap");
-  }
-  if (params.amountIn.toString() !== expected.inputAmount) {
-    throw new Error("Tower calldata amount does not match the requested swap");
-  }
-  if (getAddress(params.recipient) !== getAddress(expected.userAddress)) {
-    throw new Error("Tower calldata recipient does not match the connected wallet");
+  if (prepared.swap.to === "0x0000000000000000000000000000000000000000") {
+    throw new Error("Tower swap target is missing");
   }
   if (prepared.swap.from && prepared.swap.from.toLowerCase() !== expected.userAddress.toLowerCase()) {
     throw new Error("Tower swap sender does not match the connected wallet");
@@ -318,6 +298,12 @@ export function assertPreparedSwap(
   if (prepared.swap.value !== "0") {
     throw new Error("Tower swap unexpectedly requires native value");
   }
+  assertSwapCalldata(prepared.swap.data, {
+    tokenIn: input.address,
+    tokenOut: output.address,
+    userAddress: getAddress(expected.userAddress),
+    inputAmount: expected.inputAmount,
+  });
   if (prepared.approval) {
     if (prepared.approval.to.toLowerCase() !== input.address.toLowerCase()) {
       throw new Error("Tower approval target is not the input token");
@@ -328,14 +314,71 @@ export function assertPreparedSwap(
     ) {
       throw new Error("Tower approval sender does not match the connected wallet");
     }
-    if (!prepared.approval.data.startsWith("0x095ea7b3")) {
-      throw new Error("Tower approval calldata is not an ERC-20 approve");
+    const spender = approvalSpender(prepared.approval);
+    if (spender.toLowerCase() !== prepared.swap.to.toLowerCase()) {
+      throw new Error("Tower approval spender is not the Tower swap router");
     }
-    const spenderWord = prepared.approval.data.slice(34, 74);
-    const spender = getAddress(`0x${spenderWord}`);
-    if (spender.toLowerCase() !== TOWER_SWAP_EXECUTOR.toLowerCase()) {
-      throw new Error("Tower approval spender is not the Tower Exchange router");
+  }
+}
+
+const LEGACY_EXECUTE_SWAP_SELECTOR = "0xcd6267d5";
+
+function calldataIncludesAddress(data: Hex, address: Address) {
+  return data.toLowerCase().includes(address.slice(2).toLowerCase());
+}
+
+export function approvalSpender(approval: TowerTxPayload): Address {
+  if (!approval.data.startsWith("0x095ea7b3")) {
+    throw new Error("Tower approval calldata is not an ERC-20 approve");
+  }
+  const spenderWord = approval.data.slice(34, 74);
+  if (spenderWord.length !== 40) {
+    throw new Error("Tower approval spender is missing");
+  }
+  return getAddress(`0x${spenderWord}`);
+}
+
+function assertSwapCalldata(
+  data: Hex,
+  expected: {
+    tokenIn: Address;
+    tokenOut: Address;
+    userAddress: Address;
+    inputAmount: string;
+  },
+) {
+  if (data.slice(0, 10).toLowerCase() === LEGACY_EXECUTE_SWAP_SELECTOR) {
+    const decoded = decodeFunctionData({
+      abi: TOWER_ABI,
+      data,
+    });
+    if (decoded.functionName !== "executeSwap") {
+      throw new Error("Tower swap calldata is not executeSwap");
     }
+    const params = decoded.args[0];
+    if (getAddress(params.tokenIn) !== expected.tokenIn) {
+      throw new Error("Tower calldata input token does not match the requested swap");
+    }
+    if (getAddress(params.tokenOut) !== expected.tokenOut) {
+      throw new Error("Tower calldata output token does not match the requested swap");
+    }
+    if (params.amountIn.toString() !== expected.inputAmount) {
+      throw new Error("Tower calldata amount does not match the requested swap");
+    }
+    if (getAddress(params.recipient) !== expected.userAddress) {
+      throw new Error("Tower calldata recipient does not match the connected wallet");
+    }
+    return;
+  }
+
+  if (!calldataIncludesAddress(data, expected.tokenIn)) {
+    throw new Error("Tower calldata input token does not match the requested swap");
+  }
+  if (!calldataIncludesAddress(data, expected.tokenOut)) {
+    throw new Error("Tower calldata output token does not match the requested swap");
+  }
+  if (!calldataIncludesAddress(data, expected.userAddress)) {
+    throw new Error("Tower calldata recipient does not match the connected wallet");
   }
 }
 

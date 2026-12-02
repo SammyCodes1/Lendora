@@ -16,16 +16,9 @@ import {
   useSwitchChain,
   useWriteContract,
 } from "wagmi";
+import { ARC_DEX_TOKENS } from "@/lib/arcDex";
 import {
-  ARC_DEX_ROUTERS,
-  ARC_DEX_TOKENS,
-  encodeTowerAdapterSwapCalldata,
-  TOWER_ABI,
-  TOWER_ADAPTER_ABI,
-  towerSwapAmountIn,
-} from "@/lib/arcDex";
-import {
-  assertPreparedSwap,
+  approvalSpender,
   fromTowerQuoteAmount,
   parseOptionalTowerTxPayload,
   parseSlippageBps,
@@ -101,20 +94,6 @@ type PrepareApiResponse = {
 function apiError(payload: { error?: string }, fallback: string) {
   return payload.error?.trim() || fallback;
 }
-
-const ORACLE_ADDRESS: Address = "0xbee561CF55b5976213325EdBa41839b6277908de";
-const ORACLE_ABI = [
-  {
-    name: "getPrice",
-    type: "function",
-    stateMutability: "view",
-    inputs: [{ name: "token", type: "address" }],
-    outputs: [
-      { name: "price", type: "uint256" },
-      { name: "decimals", type: "uint8" },
-    ],
-  },
-] as const;
 
 function toRouteQuote(quote: TowerQuoteData): SwapRouteQuote {
   const outputToken = tokenByAddress(quote.outputToken);
@@ -196,8 +175,6 @@ export function useSwap() {
         throw new Error("Swap amount must be greater than zero");
       }
 
-      const towerAmountIn = towerSwapAmountIn(parsedAmount);
-
       // Tower Exchange + Peach quotes (both fetched in parallel server-side)
       let towerQuote: SwapRouteQuote | null = null;
       let peachQuote: SwapRouteQuote | null = null;
@@ -240,81 +217,6 @@ export function useSwap() {
         }
       } catch {}
 
-      if (!towerQuote && publicClient && towerAmountIn > 0n) {
-        try {
-          const out = await publicClient.readContract({
-            address: ARC_DEX_ROUTERS.towerAdapter,
-            abi: TOWER_ADAPTER_ABI,
-            functionName: "getAmountOut",
-            args: [fromToken.address, toToken.address, towerAmountIn],
-          });
-          if (out > 0n) {
-            const minOut = (out * BigInt(10_000 - slippageBps)) / 10_000n;
-            towerQuote = {
-              key: "tower",
-              output: out,
-              minOut,
-              router: ARC_DEX_ROUTERS.tower,
-              label: "Tower Exchange",
-              detail: "Official DEX router on Arc via Tower Exchange.",
-              feeBps: 25,
-              priceImpact: 0,
-              routeLabel: "Tower Exchange",
-            };
-          }
-        } catch {}
-      }
-
-      // If Tower API or onchain pool is paused (e.g. migration verification), provide an accurate indicative quote
-      if (!towerQuote && publicClient && parsedAmount > 0n) {
-        try {
-          const [inRes, outRes] = await Promise.all([
-            publicClient.readContract({
-              address: ORACLE_ADDRESS,
-              abi: ORACLE_ABI,
-              functionName: "getPrice",
-              args: [fromToken.address],
-            }),
-            publicClient.readContract({
-              address: ORACLE_ADDRESS,
-              abi: ORACLE_ABI,
-              functionName: "getPrice",
-              args: [toToken.address],
-            }),
-          ]);
-
-          const priceIn = (inRes as [bigint, number])[0];
-          const priceOut = (outRes as [bigint, number])[0];
-
-          if (priceIn > 0n && priceOut > 0n) {
-            let baseOut: bigint;
-            if (toToken.decimals >= fromToken.decimals) {
-              const scale = 10n ** BigInt(toToken.decimals - fromToken.decimals);
-              baseOut = (parsedAmount * priceIn * scale) / priceOut;
-            } else {
-              const scale = 10n ** BigInt(fromToken.decimals - toToken.decimals);
-              baseOut = (parsedAmount * priceIn) / (priceOut * scale);
-            }
-
-            const outAfterFee = (baseOut * 9975n) / 10_000n;
-            const minOut = (outAfterFee * BigInt(10_000 - slippageBps)) / 10_000n;
-
-            towerQuote = {
-              key: "tower",
-              output: outAfterFee,
-              minOut,
-              router: ARC_DEX_ROUTERS.tower,
-              label: "Tower Exchange",
-              detail: "Indicative benchmark rate from Chainlink Price Oracle. Live execution paused for Tower migration.",
-              feeBps: 25,
-              priceImpact: 0,
-              routeLabel: "Tower (Indicative Rate)",
-              isIndicative: true,
-            };
-          }
-        } catch {}
-      }
-
       const routes = [towerQuote, peachQuote].filter(
         (route): route is SwapRouteQuote => route !== null,
       );
@@ -325,7 +227,7 @@ export function useSwap() {
       }
       return routes;
     },
-    [address, publicClient],
+    [address],
   );
 
   const quoteSwap = useCallback(
@@ -387,12 +289,6 @@ export function useSwap() {
         const best =
           confirmedQuote ??
           (await quoteSwap(tokenIn, tokenOut, amountIn, slippageBps));
-
-        if (best.isIndicative) {
-          throw new Error(
-            "Tower DEX swaps are temporarily paused while the TowerSwapExecutor migration is verified on Arc Mainnet. Indicative benchmark pricing is active.",
-          );
-        }
 
         let approvalHash: Hash | undefined;
         let hash: Hash;
@@ -460,36 +356,33 @@ export function useSwap() {
             value: 0n,
           });
         } else {
-        let prepared: TowerPreparedSwap | null = null;
-          try {
-            const prepareResponse = await fetch("/api/swap/prepare", {
-              method: "POST",
-              headers: { "content-type": "application/json" },
-              body: JSON.stringify({
-                tokenIn,
-                tokenOut,
-                amountIn,
-                slippageBps,
-                userAddress: address,
-                route: "tower",
-              }),
-            });
-            if (prepareResponse.ok) {
-              const preparedPayload = (await prepareResponse.json()) as PrepareApiResponse;
-              if (preparedPayload.swap) {
-                prepared = parsePrepared(preparedPayload);
-              }
-            }
-          } catch {}
-
-          if (prepared) {
-            if (fromTowerQuoteAmount(prepared.quote.minOut, toToken.decimals) < best.minOut) {
-              throw new Error(
-                "The Tower price moved below the minimum you confirmed. Refresh the quote and confirm the new terms.",
-              );
-            }
-            // prepared.approval.to is the input token; the validated spender is the Tower executor.
-            const spender: Address = TOWER_SWAP_EXECUTOR;
+          const prepareResponse = await fetch("/api/swap/prepare", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({
+              tokenIn,
+              tokenOut,
+              amountIn,
+              slippageBps,
+              userAddress: address,
+              route: "tower",
+            }),
+          });
+          const preparedPayload = (await prepareResponse.json()) as PrepareApiResponse;
+          if (!prepareResponse.ok || !preparedPayload.swap) {
+            throw new Error(
+              apiError(preparedPayload, "Could not build this Tower swap transaction."),
+            );
+          }
+          const prepared = parsePrepared(preparedPayload);
+          if (fromTowerQuoteAmount(prepared.quote.minOut, toToken.decimals) < best.minOut) {
+            throw new Error(
+              "The Tower price moved below the minimum you confirmed. Refresh the quote and confirm the new terms.",
+            );
+          }
+          const spender = prepared.approval
+            ? approvalSpender(prepared.approval)
+            : prepared.swap.to;
             const allowance = await publicClient.readContract({
               address: fromToken.address,
               abi: erc20Abi,
@@ -529,73 +422,6 @@ export function useSwap() {
               data: prepared.swap.data as Hex,
               value: BigInt(prepared.swap.value),
             });
-          } else {
-            const swapAmountIn = towerSwapAmountIn(parsedAmount);
-            if (swapAmountIn <= 0n) {
-              throw new Error("Swap amount too small after Tower fee");
-            }
-            const minimumOutput = (best.output * BigInt(10_000 - slippageBps)) / 10_000n;
-            const allowance = await publicClient.readContract({
-              address: fromToken.address,
-              abi: erc20Abi,
-              functionName: "allowance",
-              args: [address, ARC_DEX_ROUTERS.tower],
-            });
-            if (allowance < parsedAmount) {
-              onStep?.("approve", { state: "active" });
-              const approvalStartedAt = performance.now();
-              approvalHash = await writeContractAsync({
-                chainId: TOWER_SWAP_CHAIN_ID,
-                address: fromToken.address,
-                abi: erc20Abi,
-                functionName: "approve",
-                args: [ARC_DEX_ROUTERS.tower, parsedAmount],
-              });
-              onStep?.("approve", { state: "active", hash: approvalHash });
-              const approvalReceipt = await publicClient.waitForTransactionReceipt({
-                hash: approvalHash,
-              });
-              if (approvalReceipt.status !== "success") {
-                throw new Error("Token approval reverted onchain");
-              }
-              onStep?.("approve", {
-                state: "success",
-                hash: approvalHash,
-                finalityMs: Math.max(0, Math.round(performance.now() - approvalStartedAt)),
-              });
-            } else {
-              onStep?.("approve", { state: "success", finalityMs: 0 });
-            }
-
-            const deadline = BigInt(Math.floor(Date.now() / 1000) + 20 * 60);
-            const routeCalldata = encodeTowerAdapterSwapCalldata({
-              tokenIn: fromToken.address,
-              tokenOut: toToken.address,
-              amountIn: swapAmountIn,
-              minAmountOut: minimumOutput,
-              deadline,
-            });
-
-            onStep?.("swap", { state: "active" });
-            hash = await writeContractAsync({
-              chainId: TOWER_SWAP_CHAIN_ID,
-              address: ARC_DEX_ROUTERS.tower,
-              abi: TOWER_ABI,
-              functionName: "executeSwap",
-              args: [
-                {
-                  tokenIn: fromToken.address,
-                  tokenOut: toToken.address,
-                  amountIn: parsedAmount,
-                  minAmountOut: minimumOutput,
-                  recipient: address,
-                  routeTarget: ARC_DEX_ROUTERS.towerAdapter,
-                  approvalSpender: ARC_DEX_ROUTERS.towerAdapter,
-                  routeCalldata,
-                },
-              ],
-            });
-          }
         }
 
         setTxHash(hash);
