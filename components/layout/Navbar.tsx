@@ -42,7 +42,6 @@ const links: LinkItem[] = [
   { href: "/borrow", label: "Borrow" },
   { href: "/positions", label: "Positions" },
   { href: "/swap", label: "Swap" },
-  { href: "/perps", label: "Perps" },
   {
     label: "More",
     sublinks: [
